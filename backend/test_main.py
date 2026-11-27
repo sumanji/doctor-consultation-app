@@ -33,3 +33,26 @@ def test_health_and_registration():
         })
         assert login.status_code == 200
         assert login.json()["access_token"]
+
+        registered_patient = client.post("/auth/register", json={
+            "name": "Test Patient",
+            "email": "patient@example.com",
+            "password": "password123",
+            "role": "patient",
+        })
+        assert registered_patient.status_code == 200
+
+        deleted = client.request(
+            "DELETE",
+            "/users",
+            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+            json={"email": "patient@example.com"},
+        )
+        assert deleted.status_code == 200
+        assert deleted.json() == {"detail": "User deleted", "email": "patient@example.com"}
+
+        deleted_login = client.post("/auth/login", json={
+            "email": "patient@example.com",
+            "password": "password123",
+        })
+        assert deleted_login.status_code == 401

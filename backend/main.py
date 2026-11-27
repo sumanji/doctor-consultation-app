@@ -94,6 +94,10 @@ class AuthResponse(BaseModel):
     user: dict
 
 
+class DeleteUserRequest(BaseModel):
+    email: EmailStr
+
+
 def encode_auth_token(user_id: int, email: str, role: str) -> str:
     payload = {
         "sub": str(user_id),
@@ -274,6 +278,29 @@ def complete_appointment(appointment_id: int, user=Depends(get_current_user)):
             raise HTTPException(status_code=403, detail="You are not a participant in this appointment")
         connection.execute("UPDATE appointments SET status = 'completed' WHERE id = ?", (appointment_id,))
     return {"status": "completed"}
+
+
+@app.delete("/users")
+def delete_user(request: DeleteUserRequest, user=Depends(get_current_user)):
+    if user["role"] != "doctor":
+        raise HTTPException(status_code=403, detail="Only doctors can delete users")
+
+    email = str(request.email).lower()
+    with db() as connection:
+        row = connection.execute("SELECT id, role FROM users WHERE email = ?", (email,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        if row["id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="You cannot delete your own account")
+
+        connection.execute(
+            "DELETE FROM appointments WHERE doctor_id = ? OR patient_id = ?",
+            (row["id"], row["id"]),
+        )
+        connection.execute("DELETE FROM users WHERE id = ?", (row["id"],))
+
+    return {"detail": "User deleted", "email": email}
 
 
 def get_appointment(appointment_id: int, user: dict):
